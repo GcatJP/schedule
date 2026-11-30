@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Schedule backup</title>
+    <style>
+      body {
+        font-family: "Chalkboard SE", "Comic Sans MS", cursive;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 24px 16px;
+        color: #2a2a26;
+        background: #f7f7f5;
+      }
+      h1 {
+        font-weight: normal;
+        color: #7c5cc4;
+      }
+      h2 {
+        font-weight: normal;
+        margin-top: 32px;
+      }
+      button {
+        font-family: inherit;
+        font-size: 20px;
+        padding: 14px 20px;
+        border-radius: 14px;
+        border: 0;
+        background: #7c5cc4;
+        color: #fff;
+        margin: 8px 8px 8px 0;
+      }
+      button.alt {
+        background: #fff;
+        color: #2a2a26;
+        border: 1px solid #d9d7d1;
+      }
+      input[type="file"] {
+        font-family: inherit;
+        font-size: 16px;
+        display: block;
+        margin: 8px 0;
+      }
+      .box {
+        background: #fff;
+        border: 1px solid #d9d7d1;
+        border-radius: 14px;
+        padding: 12px 16px;
+        margin: 12px 0;
+      }
+      .msg {
+        padding: 10px 14px;
+        border-radius: 12px;
+        margin: 12px 0;
+      }
+      .ok {
+        background: #dff3e4;
+      }
+      .err {
+        background: #fde2e2;
+      }
+      .warn {
+        background: #fff3cd;
+      }
+      a {
+        color: #7c5cc4;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Schedule backup</h1>
+    <div class="box" id="info">Loading…</div>
+    <button id="dlBtn">Download backup</button>
+    <button id="refreshBtn" class="alt">Refresh</button>
+
+    <h2>Restore</h2>
+    <p>
+      Choose a backup file, then restore. Your current data is downloaded
+      automatically first.
+    </p>
+    <input type="file" id="file" accept=".json,application/json" />
+    <button id="restoreBtn" class="alt">Restore from file</button>
+
+    <div id="msg"></div>
+    <p><a href="index.html">Back to menu</a></p>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+      import {
+        getFirestore,
+        doc,
+        getDoc,
+        setDoc,
+      } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+      const app = initializeApp({
+        apiKey: "AIzaSyAegz9XGRoiPIJZW_Iw9IrXXMYx_-EDn9E",
+        authDomain: "schedule-69a31.firebaseapp.com",
+        projectId: "schedule-69a31",
+        storageBucket: "schedule-69a31.firebasestorage.app",
+        messagingSenderId: "211061390173",
+        appId: "1:211061390173:web:158b55a901284e5b3e46b4",
+      });
+      const docRef = doc(getFirestore(app), "schedules", "main");
+      const $ = (id) => document.getElementById(id);
+      const say = (t, c) =>
+        ($("msg").innerHTML = `<div class="msg ${c}">${t}</div>`);
+
+      function stamp() {
+        const d = new Date(),
+          p = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+      }
+      function saveFile(data, prefix) {
+        const blob = new Blob([JSON.stringify(data, null, 2)], {
+          type: "application/json",
+        });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${prefix}-${stamp()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+      const ok = (d) =>
+        Array.isArray(d.students) &&
+        d.students.length &&
+        Array.isArray(d.classes) &&
+        d.classes.length;
+
+      async function readNow() {
+        return (await getDoc(docRef)).data() || {};
+      }
+
+      async function refresh() {
+        try {
+          const d = await readNow();
+          const kb = Math.round(new Blob([JSON.stringify(d)]).size / 1024);
+          $("info").innerHTML =
+            `Students: <b>${(d.students || []).length}</b><br />` +
+            `Classes: <b>${(d.classes || []).length}</b><br />` +
+            `Size: about <b>${kb} KB</b> of the 1,024 KB limit`;
+          if (!(d.classes || []).length)
+            say(
+              "Classes is empty right now. Restore from a backup file.",
+              "err",
+            );
+          else if (kb > 700)
+            say(
+              "The schedule is getting big (attendance history). Tell Claude before it hits the limit.",
+              "warn",
+            );
+          else $("msg").innerHTML = "";
+        } catch (e) {
+          $("info").textContent = "Couldn't read Firebase: " + e.message;
+        }
+      }
+
+      $("refreshBtn").addEventListener("click", refresh);
+
+      $("dlBtn").addEventListener("click", async () => {
+        try {
+          const d = await readNow();
+          if (!ok(d)) {
+            say(
+              "Nothing downloaded: students or classes is empty, so this wouldn't be a useful backup.",
+              "err",
+            );
+            return;
+          }
+          saveFile(d, "schedule-backup");
+          say(
+            `Backup saved: ${d.students.length} students, ${d.classes.length} classes.`,
+            "ok",
+          );
+        } catch (e) {
+          say("Couldn't read Firebase: " + e.message, "err");
+        }
+      });
+
+      $("restoreBtn").addEventListener("click", async () => {
+        const f = $("file").files[0];
+        if (!f) {
+          say("Choose a backup file first.", "err");
+          return;
+        }
+        let data;
+        try {
+          data = JSON.parse(await f.text());
+        } catch {
+          say("That file isn't a valid backup.", "err");
+          return;
+        }
+        if (!ok(data)) {
+          say(
+            "That backup has no students or no classes, so it was not restored.",
+            "err",
+          );
+          return;
+        }
+        if (
+          !confirm(
+            `Restore ${data.students.length} students and ${data.classes.length} classes from this file? This replaces what's in Firebase now.`,
+          )
+        )
+          return;
+        try {
+          const now = await readNow();
+          if (Object.keys(now).length) saveFile(now, "before-restore");
+          await setDoc(docRef, data);
+          say("Restored. Reload your day pages and the register.", "ok");
+          refresh();
+        } catch (e) {
+          say("Restore failed: " + e.message, "err");
+        }
+      });
+
+      refresh();
+    </script>
+  </body>
+</html>

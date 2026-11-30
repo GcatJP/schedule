@@ -81,7 +81,15 @@
         font-size: 20px;
         opacity: 0.6;
       }
-
+      .yr {
+        font-family: inherit;
+        font-size: 24px;
+        background: none;
+        border: none;
+        color: inherit;
+        padding: 0 10px;
+        cursor: pointer;
+      }
       .table-wrap {
         flex: 1;
         overflow: auto;
@@ -356,7 +364,11 @@
       <a class="back" href="index.html">
         <h1>Payments</h1>
       </a>
-      <span class="year" id="yearLabel"></span>
+      <span class="year">
+        <button class="yr" id="yearPrev">‹</button>
+        <span id="yearLabel"></span>
+        <button class="yr" id="yearNext">›</button>
+      </span>
     </header>
     <div id="status"></div>
 
@@ -514,8 +526,27 @@
         "Dec",
       ];
 
-      const YEAR = new Date().getFullYear();
+      const CURRENT_YEAR = new Date().getFullYear();
+      let YEAR = CURRENT_YEAR;
       document.getElementById("yearLabel").textContent = YEAR;
+      function setYear(y) {
+        if (y < CURRENT_YEAR - 1 || y > CURRENT_YEAR + 1) return;
+        YEAR = y;
+        document.getElementById("yearLabel").textContent = YEAR;
+        render();
+      }
+      document
+        .getElementById("yearPrev")
+        .addEventListener("click", () => setYear(YEAR - 1));
+      document
+        .getElementById("yearNext")
+        .addEventListener("click", () => setYear(YEAR + 1));
+      function isFutureMonth(m) {
+        return (
+          YEAR > CURRENT_YEAR ||
+          (YEAR === CURRENT_YEAR && m > new Date().getMonth())
+        );
+      }
 
       const QUIT_PAID = "#666666"; // dark gray: dot + paid squares
       const LONG_PRESS_MS = 500;
@@ -621,11 +652,7 @@
             } else if (isGrayed) {
               cell.classList.add("grayed");
             }
-            if (
-              s.quit &&
-              !paidIso &&
-              (isGrayed || monthIdx > new Date().getMonth())
-            ) {
+            if (s.quit && !paidIso && (isGrayed || isFutureMonth(monthIdx))) {
               cell.classList.add("quit-future");
             }
             attachPress(cell, {
@@ -867,7 +894,7 @@
         const currentMonthIdx = new Date().getMonth();
         const grayed = {};
         for (let m = 0; m < currentMonthIdx; m++) {
-          grayed[`${YEAR}-${m}`] = true;
+          grayed[`${CURRENT_YEAR}-${m}`] = true;
         }
         const newStudent = {
           id: newId(),
